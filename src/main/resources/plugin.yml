@@ -1,5 +1,5 @@
 name: ValkyriaServerSelector
-version: '1.1.0'
+version: '1.2.0'
 main: gg.valkyria.selector.ServerSelector
 api-version: '1.21'
 softdepend: [Citizens, DecentHolograms]
@@ -9,7 +9,7 @@ commands:
     aliases: [selector, vss]
     usage: /serverselector
   toggleselector:
-    description: Hide the selector clock until reconnecting.
+    description: Hide the Hub clock until reconnecting, or toggle it persistently on gameplay servers.
     usage: /toggleselector
     permission: valkyria.serverselector.use
 permissions:

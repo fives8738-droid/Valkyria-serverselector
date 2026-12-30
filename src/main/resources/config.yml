@@ -1,4 +1,6 @@
-# hub = clock, GUI, NPCs and holograms; server = direct commands only.
+# hub = session clock toggle, NPCs and holograms; server = persistent clock toggle.
+# On gameplay servers, set this to the Velocity server name to omit its own GUI icon.
+current-server: ''
 mode: hub
 direct-commands:
   enabled: true
@@ -12,6 +14,7 @@ integrations:
   decent-holograms: true
 
 selector:
+  enabled-in-server-mode: true # false retains direct-commands-only backend mode
   give-on-join: true
   hotbar-slot: 4 # zero-based (0-8)
   material: CLOCK
@@ -33,15 +36,23 @@ messages:
   no-permission: '&cYou do not have permission.'
   reloaded: '&aServer selector configuration reloaded.'
   selector-hidden: '&7Selector hidden until you rejoin.'
+  selector-hidden-persistent: '&7Selector hidden until you use /toggleselector again.'
+  selector-shown: '&aSelector enabled.'
   selector-disabled: '&cThe selector is disabled on this server.'
   inventory-full: '&cYour inventory is full. Use /selector instead.'
 
-# Keys must match Velocity server names. Hub is never a destination.
+# Keys must match Velocity server names. Hub is excluded from Hub mode.
 # GUI slots are zero-based; the close slot is reserved.
 servers:
-  # Only available as a direct command in server mode, never in Hub's GUI.
+  # Only available in server mode, never in Hub's GUI.
   hub:
     enabled: true
+    slot: 13
+    material: NETHER_STAR
+    name: '&e&lHub'
+    lore:
+      - '&7Return to the network hub.'
+      - '&eClick to connect!'
   factions:
     enabled: true
     slot: 11

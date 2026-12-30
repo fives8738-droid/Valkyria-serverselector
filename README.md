@@ -2,9 +2,9 @@
 
 A lightweight, standalone server selector for Paper servers behind Velocity. Use the same JAR on your Hub and gameplay servers, with independently configurable Citizens and DecentHolograms integrations.
 
-**Current version: 1.1.0**
+**Current version: 1.2.0**
 
-[**Download Valkyria-ServerSelector-1.1.0.jar**](https://github.com/fives8738-droid/Valkyria-serverselector/releases/download/v1.1.0/Valkyria-ServerSelector-1.1.0.jar) | [All releases](https://github.com/fives8738-droid/Valkyria-serverselector/releases) | [Build status](https://github.com/fives8738-droid/Valkyria-serverselector/actions)
+[**Download Valkyria-ServerSelector-1.2.0.jar**](https://github.com/fives8738-droid/Valkyria-serverselector/releases/download/v1.2.0/Valkyria-ServerSelector-1.2.0.jar) | [All releases](https://github.com/fives8738-droid/Valkyria-serverselector/releases) | [Build status](https://github.com/fives8738-droid/Valkyria-serverselector/actions)
 
 > Compiled against Paper 1.21.11 API with Java 21. In-game compatibility with Paper 26.3 and the optional plugins still requires testing. This is a Paper plugin, not a Velocity plugin.
 
@@ -15,7 +15,7 @@ A lightweight, standalone server selector for Paper servers behind Velocity. Use
 - Configurable close button reserved for the bottom row.
 - Legacy Minecraft color codes, such as `&e`, `&l` and `&7`.
 - Direct server transfer using Velocity's built-in BungeeCord-compatible messaging channel.
-- `/toggleselector` hides the marked selector clock until the player rejoins Hub.
+- `/toggleselector` hides the marked selector clock until the player rejoins Hub; in gameplay-server mode it toggles a per-player preference persisted on that backend across reconnects, death and restarts.
 - Automatic direct commands for configured destinations, e.g. `/factions`, `/skyblock`, and `/hub` in gameplay-server mode.
 - Optional Citizens NPC click bindings and DecentHolograms displays, each enabled by default but independently toggleable.
 - No mandatory third-party plugins. No extra custom proxy plugin.
@@ -41,8 +41,8 @@ Use the same JAR everywhere; set the mode separately on each backend.
 
 | Feature | `mode: hub` (default) | `mode: server` |
 | --- | --- | --- |
-| Selector clock and GUI | Yes | No |
-| Session clock toggle | Yes | No |
+| Selector clock and GUI | Yes | Yes (configurable) |
+| Clock toggle | Until reconnect | Persistent until toggled again |
 | Direct gamemode commands | Yes | Yes |
 | `/hub` | Excluded | Yes |
 | Citizens NPC click integration | Optional | No |
@@ -58,9 +58,12 @@ mode: hub
 
 ```yaml
 mode: server
+current-server: skyblock # set to this backend's Velocity name
+selector:
+  enabled-in-server-mode: true
 ```
 
-Hub and lobby are excluded from Hub mode because players are already there. In server mode they may be configured as direct destinations.
+Hub and lobby are excluded from Hub mode because players are already there. In server mode they may be configured as destinations, including in the GUI. Set current-server to the backend's Velocity name to hide that server's own GUI entry. Backend clock preferences are stored per player in that backend's player data; they are not shared across separate servers and do not affect Hub. Set selector.enabled-in-server-mode to false for direct commands only.
 
 ## Configuration
 
@@ -74,6 +77,7 @@ integrations:
   decent-holograms: true
 
 selector:
+  enabled-in-server-mode: true
   give-on-join: true
   hotbar-slot: 4
   material: CLOCK
@@ -202,8 +206,8 @@ Holograms are nonpersistent in DecentHolograms itself and reconstructed from the
 
 | Command | Description | Permission |
 | --- | --- | --- |
-| `/serverselector`, `/selector`, `/vss` | Open the selection GUI (Hub mode) | `valkyria.serverselector.use` |
-| `/toggleselector` | Remove the marked clock until rejoining Hub | `valkyria.serverselector.use` |
+| `/serverselector`, `/selector`, `/vss` | Open the selection GUI when enabled | `valkyria.serverselector.use` |
+| `/toggleselector` | Hide the Hub clock until rejoining; toggle it permanently on the current gameplay server | `valkyria.serverselector.use` |
 | `/<server>` | Transfer to a configured destination | `valkyria.serverselector.use` |
 | `/vss reload` | Reload configuration | `valkyria.serverselector.admin` |
 | `/vss bindnpc <server> <id>` | Bind a Citizens NPC; use -1 to unbind | `valkyria.serverselector.admin` |
@@ -219,7 +223,7 @@ Holograms are nonpersistent in DecentHolograms itself and reconstructed from the
 ## Troubleshooting
 
 - **Transfers do not work:** confirm Velocity's messaging channel is enabled, the target is online, the server key matches Velocity, and the destination is enabled. Check both console logs.
-- **No clock:** confirm Hub mode, login clock setting, permission, inventory space and whether the player toggled it off for the session.
+- **No clock:** confirm the clock is enabled for the mode, login clock setting, permission, inventory space and whether the player toggled it off. On gameplay servers run /toggleselector again to restore it.
 - **NPC does nothing:** verify Citizens is enabled, the integration toggle is true, and the NPC's ID is bound to an enabled destination.
 - **No hologram:** verify DecentHolograms is enabled, the destination and hologram are enabled, and its configured world is loaded.
 - **Command conflicts:** inspect the direct-command override setting and use the namespaced command if needed.
@@ -232,7 +236,7 @@ Requires Java 21+ and Maven.
 mvn clean package
 ```
 
-Output: `target/Valkyria-ServerSelector-1.1.0.jar`.
+Output: `target/Valkyria-ServerSelector-1.2.0.jar`.
 
 GitHub Actions compiles every push and pull request. Successful main-branch builds publish a versioned release asset when one does not already exist, and each build also provides an Actions artifact archive.
 
@@ -240,7 +244,8 @@ GitHub Actions compiles every push and pull request. Successful main-branch buil
 
 - [ ] Open the GUI, close it, and verify items cannot be removed or inserted.
 - [ ] Test server selection and direct server commands in both modes.
-- [ ] Test clock removal, respawn, reload and reconnect behavior.
+- [ ] Test clock removal, respawn, reload and reconnect behavior on Hub.
+- [ ] On a gameplay server, hide the clock, reconnect, die, reload and restart; confirm the same player stays hidden, other players are unaffected, and /toggleselector restores it. Confirm Hub still uses the session toggle.
 - [ ] Test with the optional integrations installed, missing and disabled individually.
 - [ ] Verify NPC click bindings and hologram placement/removal.
 - [ ] Confirm a disabled or offline target cannot be joined and that Velocity reports transfer failure appropriately.

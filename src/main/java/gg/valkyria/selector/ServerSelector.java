@@ -31,7 +31,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
     private final Set<String> holograms = new HashSet<>();
     private Listener citizensListener;
     private Class<?> dhApi;
-    private NamespacedKey clockKey;
+    private NamespacedKey clockKey, backendHiddenKey;
     private int menuSize, closeSlot;
 
     private record Destination(String id, int slot, int npcId, ConfigurationSection settings) {}
@@ -48,6 +48,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         saveDefaultConfig();
         mergeDefaults();
         clockKey = new NamespacedKey(this, "selector_clock");
+        backendHiddenKey = new NamespacedKey(this, "backend_selector_hidden");
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("serverselector")).setExecutor(this);
@@ -101,7 +102,8 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
             }
             if (!s.getBoolean("enabled", true)) continue;
             enabledRoutes.add(id);
-            if (!hubMode) continue;
+            if (!clockEnabled()) continue;
+            if (!hubMode && id.equalsIgnoreCase(getConfig().getString("current-server", ""))) continue;
             int slot = s.getInt("slot", -1);
             if (slot < 0 || slot >= menuSize || slot == closeSlot || !usedSlots.add(slot)) {
                 getLogger().warning("Ignoring invalid or duplicate GUI slot for " + id); continue;
@@ -161,12 +163,19 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         }
         if (isClock(p.getItemOnCursor())) p.setItemOnCursor(new ItemStack(Material.AIR));
     }
-    private void syncClock(Player p) {
-        if (!hubMode || hiddenClocks.contains(p.getUniqueId())) removeClocks(p);
-        else giveClock(p);
+    private boolean clockEnabled() {
+        return hubMode || getConfig().getBoolean("selector.enabled-in-server-mode", true);
     }
-    private void giveClock(Player p) {
-        if (!hubMode || hiddenClocks.contains(p.getUniqueId()) || !getConfig().getBoolean("selector.give-on-join", true) || !p.hasPermission(USE)) return;
+    private boolean clockHidden(Player p) {
+        return hubMode ? hiddenClocks.contains(p.getUniqueId()) :
+                p.getPersistentDataContainer().has(backendHiddenKey, PersistentDataType.BYTE);
+    }
+    private void syncClock(Player p) {
+        if (!clockEnabled() || clockHidden(p)) removeClocks(p);
+        else giveClock(p, false);
+    }
+    private void giveClock(Player p, boolean explicit) {
+        if (!clockEnabled() || clockHidden(p) || (!explicit && !getConfig().getBoolean("selector.give-on-join", true)) || !p.hasPermission(USE)) return;
         for (ItemStack item : p.getInventory().getContents()) if (isClock(item)) return;
         int slot = Math.max(0, Math.min(8, getConfig().getInt("selector.hotbar-slot", 4)));
         ItemStack old = p.getInventory().getItem(slot);
@@ -187,7 +196,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         if (e.getHand() != EquipmentSlot.HAND || !isClock(e.getItem())) return;
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         e.setCancelled(true);
-        if (!hubMode || hiddenClocks.contains(e.getPlayer().getUniqueId())) {
+        if (!clockEnabled() || clockHidden(e.getPlayer())) {
             removeClocks(e.getPlayer()); return;
         }
         if (allowed(e.getPlayer())) open(e.getPlayer());
@@ -379,15 +388,27 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         if (command.getName().equalsIgnoreCase("toggleselector")) {
             if (!(sender instanceof Player p)) { sender.sendMessage("Only players can toggle the selector."); return true; }
             if (!allowed(p)) return true;
-            if (!hubMode) { message(p, "selector-disabled", "&cThe selector is disabled on this server.", ""); return true; }
-            hiddenClocks.add(p.getUniqueId());
-            removeClocks(p);
-            message(p, "selector-hidden", "&7Selector hidden until you rejoin.", "");
+            if (!clockEnabled()) { message(p, "selector-disabled", "&cThe selector is disabled on this server.", ""); return true; }
+            if (hubMode) {
+                hiddenClocks.add(p.getUniqueId());
+                removeClocks(p);
+                message(p, "selector-hidden", "&7Selector hidden until you rejoin.", "");
+            } else if (clockHidden(p)) {
+                p.getPersistentDataContainer().remove(backendHiddenKey);
+                giveClock(p, true);
+                p.saveData();
+                message(p, "selector-shown", "&aSelector enabled.", "");
+            } else {
+                p.getPersistentDataContainer().set(backendHiddenKey, PersistentDataType.BYTE, (byte) 1);
+                removeClocks(p);
+                p.saveData();
+                message(p, "selector-hidden-persistent", "&7Selector hidden until you use /toggleselector again.", "");
+            }
             return true;
         }
         if (args.length == 0) {
             if (sender instanceof Player p && allowed(p)) {
-                if (hubMode) open(p);
+                if (clockEnabled()) open(p);
                 else message(p, "selector-disabled", "&cThe selector is disabled on this server.", "");
             } else if (!(sender instanceof Player)) sender.sendMessage("Use /vss reload, bindnpc or sethologram.");
             return true;
