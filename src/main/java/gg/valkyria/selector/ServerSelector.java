@@ -164,7 +164,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         if (!(e.getWhoClicked() instanceof Player p)) return;
         if (e.getRawSlot() < 0 || e.getRawSlot() >= menu.inventory.getSize() || !e.isLeftClick() && !e.isRightClick()) return;
         if (e.getRawSlot() == menu.closeSlot) {
-            Bukkit.getScheduler().runTask(this, p::closeInventory); return;
+            Bukkit.getScheduler().runTask(this, () -> { p.closeInventory(); }); return;
         }
         String id = menu.slots.get(e.getRawSlot());
         if (id != null) Bukkit.getScheduler().runTask(this, () -> {
