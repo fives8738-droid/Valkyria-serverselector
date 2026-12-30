@@ -1,3 +1,11 @@
+# hub = clock, GUI, NPCs and holograms; server = direct commands only.
+mode: hub
+direct-commands:
+  enabled: true
+  # Exact bare aliases such as /factions take priority over existing commands.
+  # Commands with arguments are left to the original plugin.
+  override-existing: true
+
 # Both integrations are optional and independently toggleable.
 integrations:
   citizens: true
@@ -24,11 +32,16 @@ messages:
   unavailable: '&cThat server is not available in the selector.'
   no-permission: '&cYou do not have permission.'
   reloaded: '&aServer selector configuration reloaded.'
+  selector-hidden: '&7Selector hidden until you rejoin.'
+  selector-disabled: '&cThe selector is disabled on this server.'
   inventory-full: '&cYour inventory is full. Use /selector instead.'
 
 # Keys must match Velocity server names. Hub is never a destination.
 # GUI slots are zero-based; the close slot is reserved.
 servers:
+  # Only available as a direct command in server mode, never in Hub's GUI.
+  hub:
+    enabled: true
   factions:
     enabled: true
     slot: 11

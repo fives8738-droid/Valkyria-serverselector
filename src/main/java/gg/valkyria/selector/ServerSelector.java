@@ -23,6 +23,11 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
     private static final String USE = "valkyria.serverselector.use";
     private static final String ADMIN = "valkyria.serverselector.admin";
     private final Map<String, Destination> destinations = new LinkedHashMap<>();
+    private final Map<String, String> directRoutes = new LinkedHashMap<>();
+    private final Set<String> enabledRoutes = new HashSet<>();
+    private final Set<UUID> hiddenClocks = new HashSet<>();
+    private final Set<Command> registeredRoutes = new HashSet<>();
+    private boolean hubMode;
     private final Set<String> holograms = new HashSet<>();
     private Listener citizensListener;
     private Class<?> dhApi;
@@ -41,27 +46,42 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        mergeDefaults();
         clockKey = new NamespacedKey(this, "selector_clock");
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
         getServer().getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("serverselector")).setExecutor(this);
+        Objects.requireNonNull(getCommand("toggleselector")).setExecutor(this);
         loadSettings();
         getServer().getScheduler().runTask(this, () -> {
+            refreshDirectCommands();
             refreshIntegrations();
-            for (Player p : Bukkit.getOnlinePlayers()) giveClock(p);
+            for (Player p : Bukkit.getOnlinePlayers()) syncClock(p);
         });
     }
 
     @Override public void onDisable() {
         clearIntegrations();
+        clearDirectCommands();
+        hiddenClocks.clear();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, CHANNEL);
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.getOpenInventory().getTopInventory().getHolder() instanceof Menu) p.closeInventory();
         }
     }
 
+    private void mergeDefaults() {
+        getConfig().options().copyDefaults(true);
+        saveConfig();
+    }
+    private boolean isHub(String id) {
+        return id.equalsIgnoreCase("hub") || id.equalsIgnoreCase("lobby");
+    }
     private void loadSettings() {
         destinations.clear();
+        directRoutes.clear();
+        enabledRoutes.clear();
+        hubMode = !getConfig().getString("mode", "hub").equalsIgnoreCase("server");
         menuSize = Math.max(1, Math.min(6, getConfig().getInt("gui.rows", 3))) * 9;
         closeSlot = getConfig().getInt("gui.close.slot", menuSize - 5);
         if (closeSlot < menuSize - 9 || closeSlot >= menuSize) closeSlot = menuSize - 5;
@@ -71,10 +91,17 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         if (entries == null) return;
         for (String id : entries.getKeys(false)) {
             ConfigurationSection s = entries.getConfigurationSection(id);
-            if (s == null || !s.getBoolean("enabled", true)) continue;
-            if (!id.matches("[A-Za-z0-9_-]+") || id.equalsIgnoreCase("hub") || id.equalsIgnoreCase("lobby")) {
-                getLogger().warning("Ignoring invalid or hub destination: " + id); continue;
+            if (s == null) continue;
+            if (!id.matches("[A-Za-z0-9_-]+")) {
+                getLogger().warning("Ignoring invalid destination: " + id); continue;
             }
+            if (hubMode && isHub(id)) continue;
+            if (directRoutes.putIfAbsent(id.toLowerCase(Locale.ROOT), id) != null) {
+                getLogger().warning("Ignoring duplicate case-insensitive destination: " + id); continue;
+            }
+            if (!s.getBoolean("enabled", true)) continue;
+            enabledRoutes.add(id);
+            if (!hubMode) continue;
             int slot = s.getInt("slot", -1);
             if (slot < 0 || slot >= menuSize || slot == closeSlot || !usedSlots.add(slot)) {
                 getLogger().warning("Ignoring invalid or duplicate GUI slot for " + id); continue;
@@ -127,8 +154,19 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         if (item == null || !item.hasItemMeta()) return false;
         return item.getItemMeta().getPersistentDataContainer().has(clockKey, PersistentDataType.BYTE);
     }
+    private void removeClocks(Player p) {
+        PlayerInventory inventory = p.getInventory();
+        for (int i = 0; i < inventory.getSize(); i++) {
+            if (isClock(inventory.getItem(i))) inventory.setItem(i, null);
+        }
+        if (isClock(p.getItemOnCursor())) p.setItemOnCursor(new ItemStack(Material.AIR));
+    }
+    private void syncClock(Player p) {
+        if (!hubMode || hiddenClocks.contains(p.getUniqueId())) removeClocks(p);
+        else giveClock(p);
+    }
     private void giveClock(Player p) {
-        if (!getConfig().getBoolean("selector.give-on-join", true) || !p.hasPermission(USE)) return;
+        if (!hubMode || hiddenClocks.contains(p.getUniqueId()) || !getConfig().getBoolean("selector.give-on-join", true) || !p.hasPermission(USE)) return;
         for (ItemStack item : p.getInventory().getContents()) if (isClock(item)) return;
         int slot = Math.max(0, Math.min(8, getConfig().getInt("selector.hotbar-slot", 4)));
         ItemStack old = p.getInventory().getItem(slot);
@@ -137,14 +175,21 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
             message(p, "inventory-full", "&cInventory full. Use /selector.", "");
     }
 
-    @EventHandler public void join(PlayerJoinEvent e) { giveClock(e.getPlayer()); }
+    @EventHandler public void join(PlayerJoinEvent e) {
+        hiddenClocks.remove(e.getPlayer().getUniqueId());
+        syncClock(e.getPlayer());
+    }
+    @EventHandler public void quit(PlayerQuitEvent e) { hiddenClocks.remove(e.getPlayer().getUniqueId()); }
     @EventHandler public void respawn(PlayerRespawnEvent e) {
-        Bukkit.getScheduler().runTask(this, () -> { if (e.getPlayer().isOnline()) giveClock(e.getPlayer()); });
+        Bukkit.getScheduler().runTask(this, () -> { if (e.getPlayer().isOnline()) syncClock(e.getPlayer()); });
     }
     @EventHandler public void interact(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND || !isClock(e.getItem())) return;
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         e.setCancelled(true);
+        if (!hubMode || hiddenClocks.contains(e.getPlayer().getUniqueId())) {
+            removeClocks(e.getPlayer()); return;
+        }
         if (allowed(e.getPlayer())) open(e.getPlayer());
     }
     @SuppressWarnings("deprecation")
@@ -179,7 +224,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
 
     private void connect(Player p, String id) {
         if (!allowed(p)) return;
-        if (!destinations.containsKey(id)) {
+        if (!enabledRoutes.contains(id)) {
             message(p, "unavailable", "&cUnavailable.", id); return;
         }
         try {
@@ -211,6 +256,7 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
     }
     private void refreshIntegrations() {
         clearIntegrations();
+        if (!hubMode) return;
         Plugin citizens = getServer().getPluginManager().getPlugin("Citizens");
         if (getConfig().getBoolean("integrations.citizens", true)) {
             if (citizens != null && citizens.isEnabled()) setupCitizens(citizens);
@@ -276,16 +322,81 @@ public final class ServerSelector extends JavaPlugin implements Listener, Comman
         }
     }
 
+    private boolean directEnabled() {
+        return getConfig().getBoolean("direct-commands.enabled", true);
+    }
+
+    private void clearDirectCommands() {
+        CommandMap map = Bukkit.getCommandMap();
+        map.getKnownCommands().entrySet().removeIf(entry -> registeredRoutes.contains(entry.getValue()));
+        for (Command command : registeredRoutes) command.unregister(map);
+        registeredRoutes.clear();
+    }
+
+    private void refreshDirectCommands() {
+        clearDirectCommands();
+        if (directEnabled()) {
+            CommandMap map = Bukkit.getCommandMap();
+            for (Map.Entry<String, String> entry : directRoutes.entrySet()) {
+                String label = entry.getKey(), id = entry.getValue();
+                if (Set.of("serverselector", "selector", "vss", "toggleselector", "server").contains(label)) continue;
+                if (map.getCommand(label) != null) {
+                    getLogger().info("Direct server command /" + label + " conflicts with an existing command; bare-command override is " +
+                        getConfig().getBoolean("direct-commands.override-existing", true));
+                }
+                Command command = new Command(label, "Connect to " + id, "/" + label, List.of()) {
+                    @Override public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+                        if (args.length != 0) return false;
+                        if (sender instanceof Player p) connect(p, id);
+                        else sender.sendMessage("Only players can switch servers.");
+                        return true;
+                    }
+                };
+                command.setPermission(USE);
+                map.register("valkyriaserverselector", command);
+                registeredRoutes.add(command);
+            }
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) p.updateCommands();
+    }
+
+    // An opt-in exact bare command override preserves existing commands with arguments.
+    // This lets /factions mean server switching even when a gamemode owns that alias.
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void directCommand(PlayerCommandPreprocessEvent event) {
+        if (!directEnabled() || !getConfig().getBoolean("direct-commands.override-existing", true)) return;
+        String input = event.getMessage().trim();
+        if (!input.matches("/[A-Za-z0-9_-]+")) return;
+        String label = input.substring(1).toLowerCase(Locale.ROOT);
+        if (Set.of("serverselector", "selector", "vss", "toggleselector", "server").contains(label)) return;
+        String route = directRoutes.get(label);
+        if (route == null) return;
+        event.setCancelled(true);
+        connect(event.getPlayer(), route);
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("toggleselector")) {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Only players can toggle the selector."); return true; }
+            if (!allowed(p)) return true;
+            if (!hubMode) { message(p, "selector-disabled", "&cThe selector is disabled on this server.", ""); return true; }
+            hiddenClocks.add(p.getUniqueId());
+            removeClocks(p);
+            message(p, "selector-hidden", "&7Selector hidden until you rejoin.", "");
+            return true;
+        }
         if (args.length == 0) {
-            if (sender instanceof Player p && allowed(p)) open(p);
-            else if (!(sender instanceof Player)) sender.sendMessage("Use /vss reload, bindnpc or sethologram.");
+            if (sender instanceof Player p && allowed(p)) {
+                if (hubMode) open(p);
+                else message(p, "selector-disabled", "&cThe selector is disabled on this server.", "");
+            } else if (!(sender instanceof Player)) sender.sendMessage("Use /vss reload, bindnpc or sethologram.");
             return true;
         }
         if (!sender.hasPermission(ADMIN)) { message(sender, "no-permission", "&cNo permission.", ""); return true; }
         if (args[0].equalsIgnoreCase("reload") && args.length == 1) {
             for (Player p : Bukkit.getOnlinePlayers()) if (p.getOpenInventory().getTopInventory().getHolder() instanceof Menu) p.closeInventory();
-            reloadConfig(); loadSettings(); refreshIntegrations();
+            reloadConfig(); mergeDefaults(); loadSettings(); refreshDirectCommands(); refreshIntegrations();
+            for (Player p : Bukkit.getOnlinePlayers()) syncClock(p);
             message(sender, "reloaded", "&aReloaded.", ""); return true;
         }
         if (args.length >= 2 && args[1].matches("[A-Za-z0-9_-]+") && getConfig().isConfigurationSection("servers." + args[1])) {

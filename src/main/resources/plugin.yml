@@ -1,5 +1,5 @@
 name: ValkyriaServerSelector
-version: '1.0.0'
+version: '1.1.0'
 main: gg.valkyria.selector.ServerSelector
 api-version: '1.21'
 softdepend: [Citizens, DecentHolograms]
@@ -8,6 +8,10 @@ commands:
     description: Open or administer the server selector.
     aliases: [selector, vss]
     usage: /serverselector
+  toggleselector:
+    description: Hide the selector clock until reconnecting.
+    usage: /toggleselector
+    permission: valkyria.serverselector.use
 permissions:
   valkyria.serverselector.use:
     default: true
