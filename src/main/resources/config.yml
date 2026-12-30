@@ -1,0 +1,70 @@
+# Both integrations are optional and independently toggleable.
+integrations:
+  citizens: true
+  decent-holograms: true
+
+selector:
+  give-on-join: true
+  hotbar-slot: 4 # zero-based (0-8)
+  material: CLOCK
+  name: '&e&lServer Selector'
+  lore:
+    - '&7Right-click to select a server.'
+gui:
+  title: '&8Select a Server'
+  rows: 3
+  close:
+    slot: 22
+    material: BARRIER
+    name: '&c&lClose'
+    lore: ['&7Click to close.']
+messages:
+  prefix: '&5&lValkyria &8>> &r'
+  connecting: '&7Connecting to &e{server}&7...'
+  unavailable: '&cThat server is not available in the selector.'
+  no-permission: '&cYou do not have permission.'
+  reloaded: '&aServer selector configuration reloaded.'
+  inventory-full: '&cYour inventory is full. Use /selector instead.'
+
+# Keys must match Velocity server names. Hub is never a destination.
+# GUI slots are zero-based; the close slot is reserved.
+servers:
+  factions:
+    enabled: true
+    slot: 11
+    material: DIAMOND_SWORD
+    name: '&c&lFactions'
+    lore:
+      - '&7Build your faction, raid and conquer.'
+      - ''
+      - '&eClick to connect!'
+    npc-id: -1 # Set to a Citizens NPC ID, or use /vss bindnpc factions <id>
+    hologram:
+      enabled: true
+      # Use /vss sethologram factions at the desired position to set location.
+      world: ''
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      lines:
+        - '&c&lFACTIONS'
+        - '&eRight-click to play'
+  skyblock:
+    enabled: false
+    slot: 15
+    material: GRASS_BLOCK
+    name: '&a&lSkyblock'
+    lore:
+      - '&7Build your island and rise to the top.'
+      - ''
+      - '&eClick to connect!'
+    npc-id: -1
+    hologram:
+      enabled: true
+      world: ''
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      lines:
+        - '&a&lSKYBLOCK'
+        - '&eRight-click to play'

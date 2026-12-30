@@ -1,0 +1,15 @@
+name: ValkyriaServerSelector
+version: '1.0.0'
+main: gg.valkyria.selector.ServerSelector
+api-version: '1.21'
+softdepend: [Citizens, DecentHolograms]
+commands:
+  serverselector:
+    description: Open or administer the server selector.
+    aliases: [selector, vss]
+    usage: /serverselector
+permissions:
+  valkyria.serverselector.use:
+    default: true
+  valkyria.serverselector.admin:
+    default: op
