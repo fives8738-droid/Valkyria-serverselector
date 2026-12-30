@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,3 +20,40 @@ jobs:
         with:
           name: Valkyria-ServerSelector
           path: target/Valkyria-ServerSelector-*.jar
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: valkyria-selector-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Valkyria-ServerSelector
+          path: dist
+      - name: Publish versioned JAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(dist/Valkyria-ServerSelector-*.jar)
+          [[ ${#jars[@]} -eq 1 ]]
+          jar="${jars[0]}"
+          filename="$(basename "$jar")"
+          version="${filename#Valkyria-ServerSelector-}"
+          version="${version%.jar}"
+          tag="v$version"
+          if gh release view "$tag" --json assets >/dev/null 2>&1; then
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$filename"; then
+              echo "Versioned JAR already published; preserving it."
+            else
+              gh release upload "$tag" "$jar"
+            fi
+          else
+            gh release create "$tag" "$jar" --target "$GITHUB_SHA" --title "Valkyria-ServerSelector $version" --notes "Compiled JAR for Valkyria-ServerSelector $version. See the README for installation and compatibility testing notes."
+          fi

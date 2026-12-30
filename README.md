@@ -1,43 +1,247 @@
 # Valkyria-ServerSelector
 
-A standalone Paper Hub plugin for a Velocity network. Citizens and DecentHolograms are independently optional and enabled by default; neither is necessary for the clock or GUI.
+A lightweight, standalone server selector for Paper servers behind Velocity. Use the same JAR on your Hub and gameplay servers, with independently configurable Citizens and DecentHolograms integrations.
 
-## Build and install
+**Current version: 1.1.0**
 
-Build with Java 21+ and Maven: `mvn clean package`. The jar is `target/Valkyria-ServerSelector-1.1.0.jar`. The API compile target is Paper 1.21.11; verify on your 26.3 server before deployment. Install on Hub and optionally on backend Paper servers; never on Velocity. Velocity must have `bungee-plugin-message-channel = true` (under `[advanced]`), which provides the standard server transfer channel independently of modern forwarding. Keep modern forwarding enabled.
+[**Download Valkyria-ServerSelector-1.1.0.jar**](https://github.com/fives8738-droid/Valkyria-serverselector/releases/download/v1.1.0/Valkyria-ServerSelector-1.1.0.jar) | [All releases](https://github.com/fives8738-droid/Valkyria-serverselector/releases) | [Build status](https://github.com/fives8738-droid/Valkyria-serverselector/actions)
+
+> Compiled against Paper 1.21.11 API with Java 21. In-game compatibility with Paper 26.3 and the optional plugins still requires testing. This is a Paper plugin, not a Velocity plugin.
+
+## Features
+
+- Configurable server-selection clock, automatically given on login when space is available.
+- Right-click inventory GUI with configurable title, rows, item materials, slots, names and lore.
+- Configurable close button reserved for the bottom row.
+- Legacy Minecraft color codes, such as `&e`, `&l` and `&7`.
+- Direct server transfer using Velocity's built-in BungeeCord-compatible messaging channel.
+- `/toggleselector` hides the marked selector clock until the player rejoins Hub.
+- Automatic direct commands for configured destinations, e.g. `/factions`, `/skyblock`, and `/hub` in gameplay-server mode.
+- Optional Citizens NPC click bindings and DecentHolograms displays, each enabled by default but independently toggleable.
+- No mandatory third-party plugins. No extra custom proxy plugin.
+- Permission checks and inventory-GUI protection.
+
+## Installation
+
+1. Download the JAR linked above.
+2. Upload it to each intended **Paper** server's `plugins/` directory.
+3. Restart those servers to generate `plugins/ValkyriaServerSelector/config.yml`.
+4. Configure the appropriate mode and destination entries for each server.
+5. On Velocity, verify the following setting in the existing `[advanced]` section of `velocity.toml`:
+
+   ```toml
+   bungee-plugin-message-channel = true
+   ```
+
+6. Restart Velocity only if its settings were changed. Keep authentication, modern forwarding and backend protections enabled. Then test transfers through the proxy.
 
 ## Network modes
 
-Set `mode: hub` on Hub (default) for the clock, GUI, optional NPCs and optional holograms. Set `mode: server` on Factions, Skyblock or another gameplay server to disable all selector items, GUI and decorations while keeping direct commands.
+Use the same JAR everywhere; set the mode separately on each backend.
 
-- `/toggleselector` removes all marked selector clocks until the player leaves and rejoins Hub; `/selector` remains available.
-- Every configured server name becomes a direct command, for example `/factions`, `/skyblock` or (in server mode) `/hub`. Disabled destinations report unavailable. Commands work through the same Velocity transfer channel as the menu.
-- `direct-commands.enabled` toggles these aliases. By default `direct-commands.override-existing: true` intercepts exactly the bare command even if another plugin owns that alias; invocations with arguments are not intercepted. Set false to preserve other plugins' commands; conflicts can be reached via the namespaced command `/valkyriaserverselector:<server>`. For Factions management, use its usual `/f`.
-- Existing config files receive missing defaults on startup/reload without overwriting existing configured values. Restart after changing dependencies or mode for the cleanest command registration.
+| Feature | `mode: hub` (default) | `mode: server` |
+| --- | --- | --- |
+| Selector clock and GUI | Yes | No |
+| Session clock toggle | Yes | No |
+| Direct gamemode commands | Yes | Yes |
+| `/hub` | Excluded | Yes |
+| Citizens NPC click integration | Optional | No |
+| DecentHolograms integration | Optional | No |
 
-## Setup
+**Hub:**
 
-- Right-click the marked clock or use `/selector` to open the menu. The clock is given on join if there is space; an existing hotbar item is never overwritten. The default preferred slot is 4 (the fifth hotbar slot).
-- Factions is enabled by default. Enable Skyblock in config only after registering it in Velocity. The destination keys must match Velocity's names; Hub and lobby are excluded from Hub mode.
-- All names, descriptions, materials, GUI slots, title, rows, close button and messages can be configured using legacy `&` color codes.
-- Optional Citizens: create an NPC with Citizens, retrieve its numeric ID and run `/vss bindnpc factions <id>`. Right-clicking this NPC sends the player to Factions. Use `-1` to unbind it. Do not add a second transfer command through Citizens.
-- Optional DecentHolograms: stand where the text should be centered horizontally and run `/vss sethologram factions`. The hologram is placed 2.3 blocks above your feet; adjust coordinates and text in the config. Managed holograms are nonpersistent within DecentHolograms so disabling the integration or restarting cleanly removes them; their placements persist in this plugin's config.
-- Run `/vss reload` after editing configuration. If either dependency is missing, disabled or API incompatible, its integration is skipped and the core selector remains available.
+```yaml
+mode: hub
+```
+
+**Factions, Skyblock and other gameplay servers:**
+
+```yaml
+mode: server
+```
+
+Hub and lobby are excluded from Hub mode because players are already there. In server mode they may be configured as direct destinations.
+
+## Configuration
+
+See the [complete default config.yml](src/main/resources/config.yml). Existing configuration values are preserved when new defaults are added. Use `/vss reload` to reload changes; a restart is recommended when changing mode or optional plugins.
+
+### Integrations and clock
+
+```yaml
+integrations:
+  citizens: true
+  decent-holograms: true
+
+selector:
+  give-on-join: true
+  hotbar-slot: 4
+  material: CLOCK
+  name: '&e&lServer Selector'
+  lore:
+    - '&7Right-click to select a server.'
+```
+
+The hotbar slot is zero-based (4 is the fifth slot). Existing items are not overwritten. If the inventory is full, players can still use `/selector`. Only the plugin's marked selector item activates the selector; ordinary clocks do not.
+
+### GUI
+
+```yaml
+gui:
+  title: '&8Select a Server'
+  rows: 3
+  close:
+    slot: 22
+    material: BARRIER
+    name: '&c&lClose'
+    lore:
+      - '&7Click to close.'
+```
+
+There are 9 slots per row; slots start at 0. Keep the close button in the bottom row and choose unique slots for each gamemode.
+
+### Server destinations
+
+The YAML keys must match the server names registered in Velocity's `[servers]` table. Add new destinations without modifying the plugin.
+
+```yaml
+servers:
+  hub:
+    enabled: true
+  factions:
+    enabled: true
+    slot: 11
+    material: DIAMOND_SWORD
+    name: '&c&lFactions'
+    lore:
+      - '&7Build your faction, raid and conquer.'
+      - ''
+      - '&eClick to connect!'
+    npc-id: -1
+    hologram:
+      enabled: true
+      world: ''
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      lines:
+        - '&c&lFACTIONS'
+        - '&eRight-click to play'
+  skyblock:
+    enabled: false
+    slot: 15
+    material: GRASS_BLOCK
+    name: '&a&lSkyblock'
+    lore:
+      - '&7Build your island and rise to the top.'
+      - ''
+      - '&eClick to connect!'
+    npc-id: -1
+    hologram:
+      enabled: true
+      world: ''
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      lines:
+        - '&a&lSKYBLOCK'
+        - '&eRight-click to play'
+```
+
+Factions is enabled by default. Skyblock is disabled until it has been provisioned and registered in Velocity; set `enabled: true` once ready. Disabled destinations report unavailable and cannot be selected.
+
+### Direct command conflicts
+
+```yaml
+direct-commands:
+  enabled: true
+  override-existing: true
+```
+
+With the default override enabled, a bare command such as `/factions` switches servers even if another plugin uses that alias. Commands with arguments are not intercepted; use `/f` for regular faction management. Set `override-existing: false` to preserve conflicting plugin commands. Conflicting routes can also be accessed using `/valkyriaserverselector:<server>`.
+
+### Messages
+
+All player-facing selector messages are customizable under `messages:`. The connecting message supports the `{server}` placeholder and all messages support legacy color codes.
+
+## Optional integrations
+
+Neither integration is required for normal GUI or direct-command functionality. On Hub mode each is enabled by default; if missing or incompatible, the associated feature is skipped.
+
+### Citizens
+
+1. Install [Citizens](https://wiki.citizensnpcs.co/Downloads) on Hub.
+2. Create or select a Citizens NPC and obtain its numeric ID.
+3. Bind it to the destination:
+
+   ```text
+   /vss bindnpc factions 5
+   ```
+
+   Here, `5` is an example NPC ID; replace it with the actual ID.
+4. Right-click the NPC to transfer to the configured server.
+5. Unbind it using `/vss bindnpc factions -1`.
+
+Avoid adding a separate transfer command directly to the same Citizens NPC.
+
+### DecentHolograms
+
+1. Install a compatible [DecentHolograms](https://wiki.decentholograms.eu/) build on Hub.
+2. Stand at the desired horizontal position and run:
+
+   ```text
+   /vss sethologram factions
+   ```
+
+3. The display is placed 2.3 blocks above your feet. Adjust the exact world, coordinates and lines in the destination's `hologram` section.
+4. Reload with `/vss reload`. Set the individual hologram's `enabled: false` or disable the entire integration to remove the managed display.
+
+Holograms are nonpersistent in DecentHolograms itself and reconstructed from the selector's saved configuration. A blank world means no display is placed.
+
+## Commands
+
+| Command | Description | Permission |
+| --- | --- | --- |
+| `/serverselector`, `/selector`, `/vss` | Open the selection GUI (Hub mode) | `valkyria.serverselector.use` |
+| `/toggleselector` | Remove the marked clock until rejoining Hub | `valkyria.serverselector.use` |
+| `/<server>` | Transfer to a configured destination | `valkyria.serverselector.use` |
+| `/vss reload` | Reload configuration | `valkyria.serverselector.admin` |
+| `/vss bindnpc <server> <id>` | Bind a Citizens NPC; use -1 to unbind | `valkyria.serverselector.admin` |
+| `/vss sethologram <server>` | Save a hologram location from the player's position | `valkyria.serverselector.admin` |
 
 ## Permissions
 
-- `valkyria.serverselector.use` — default true.
-- `valkyria.serverselector.admin` — default OP.
+| Permission | Default |
+| --- | --- |
+| `valkyria.serverselector.use` | Everyone |
+| `valkyria.serverselector.admin` | Operators |
 
-## Testing checklist
+## Troubleshooting
 
-- Verify clock opens GUI and close button works.
-- Verify /toggleselector removes the marked clock, respawning/reloading does not return it, and rejoining does.
-- Verify direct commands in Hub and server modes, including disabled destinations and conflict settings.
-- Verify server mode does not give clocks or activate NPC/hologram integrations.
-- Verify no inventory items can be taken or inserted while the selector is open.
-- Verify clicking Factions transfers through Velocity and that an offline Factions server returns Velocity's normal connection error.
-- Test with both optional plugins missing, both installed, and each toggle disabled.
-- Verify right-clicking the bound NPC transfers and clicking an unrelated NPC does not.
-- Verify hologram appears at the configured location and disappears on disabling the integration/reloading.
-- Verify no changes to the proxy's authentication or backend forwarding; only enable the existing messaging channel if necessary.
+- **Transfers do not work:** confirm Velocity's messaging channel is enabled, the target is online, the server key matches Velocity, and the destination is enabled. Check both console logs.
+- **No clock:** confirm Hub mode, login clock setting, permission, inventory space and whether the player toggled it off for the session.
+- **NPC does nothing:** verify Citizens is enabled, the integration toggle is true, and the NPC's ID is bound to an enabled destination.
+- **No hologram:** verify DecentHolograms is enabled, the destination and hologram are enabled, and its configured world is loaded.
+- **Command conflicts:** inspect the direct-command override setting and use the namespaced command if needed.
+
+## Building from source
+
+Requires Java 21+ and Maven.
+
+```bash
+mvn clean package
+```
+
+Output: `target/Valkyria-ServerSelector-1.1.0.jar`.
+
+GitHub Actions compiles every push and pull request. Successful main-branch builds publish a versioned release asset when one does not already exist, and each build also provides an Actions artifact archive.
+
+## Verification checklist
+
+- [ ] Open the GUI, close it, and verify items cannot be removed or inserted.
+- [ ] Test server selection and direct server commands in both modes.
+- [ ] Test clock removal, respawn, reload and reconnect behavior.
+- [ ] Test with the optional integrations installed, missing and disabled individually.
+- [ ] Verify NPC click bindings and hologram placement/removal.
+- [ ] Confirm a disabled or offline target cannot be joined and that Velocity reports transfer failure appropriately.
+- [ ] Confirm all backend connection restrictions and modern forwarding remain intact.
